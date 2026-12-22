@@ -6,6 +6,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      test_rollback:
+        description: "Simulate failure to test automatic rollback"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -92,22 +98,55 @@ jobs:
           sleep 5
           python scripts/smoke.py
 
+      - name: Simulate deployment failure
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_rollback }}
+        run: |
+          kubectl -n staging set image deployment/metadata metadata=cloudstore:broken-test
+          sleep 20
+          kubectl -n staging get pods
+          echo "Intentional failure for rollback validation"
+          exit 1
+
       - name: Rollback on failure
         if: ${{ failure() && steps.setup_cluster.outcome == 'success' }}
         env:
           PREVIOUS_IMAGE: ${{ vars.PREVIOUS_IMAGE }}
         run: |
           if [[ -n "$PREVIOUS_IMAGE" ]]; then
+            echo "Restoring previous stable release: $PREVIOUS_IMAGE"
+
             docker pull "$PREVIOUS_IMAGE"
             minikube image load "$PREVIOUS_IMAGE"
+
             NAMESPACE=staging bash scripts/rollback.sh "$PREVIOUS_IMAGE"
+
+            kubectl -n staging get deployments
+            kubectl -n staging get statefulsets
+            kubectl -n staging get pods
+
+            pkill -f 'kubectl -n staging port-forward' || true
+
+            kubectl -n staging port-forward svc/auth 8001:8000 > /tmp/rollback-auth.log 2>&1 &
+            kubectl -n staging port-forward svc/metadata 8002:8000 > /tmp/rollback-meta.log 2>&1 &
+
+            sleep 5
+
+            python scripts/smoke.py
+
+            echo "ROLLBACK VALIDATION PASSED"
           else
             echo "No previous release configured."
             kubectl delete namespace staging --ignore-not-found=true
+            exit 1
           fi
 
       - name: Tag release
         run: |
           tag="release-${GITHUB_SHA:0:12}"
-          git tag "$tag"
-          git push origin "$tag"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
+            echo "Release tag already exists: $tag"
+          else
+            git tag "$tag"
+            git push origin "$tag"
+          fi
