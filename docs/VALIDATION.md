@@ -4,9 +4,39 @@
 
 `python -m pytest -q tests` — see `test-results.txt` for the real captured output. The integration fixture launches seven independent Uvicorn processes (four non-storage services and three storage nodes), with separate temporary SQLite DBs, real localhost HTTP calls and a shortened heartbeat timeout. It exercises registration, login, verification, refresh, 16-chunk upload with two replicas, byte-identical download, termination of an actual storage process, automatic repair, byte-identical recovery, injected 100% object error on a surviving node, fallback download, clearing chaos, integrity check and deletion. Three unit tests cover hashing, password salting and UUIDs. The integration test is one end-to-end test case, not 16 separate test cases.
 
-## Prepared but not executed here
+## Deployment and operational validation — 22 December 2026
 
-Docker and Minikube/kubectl are absent from the development environment. Docker image build, PostgreSQL-backed deployment, Kubernetes rollouts/probes/scaling, PVC persistence, Prometheus/Grafana dashboards, GHCR push, GitHub Actions and rollback have not been executed or verified here. No GitHub repository was created or pushed. Run the README and demo guide on your machine, and capture authentic evidence before submission. The CI workflow is intended to exercise the actual PostgreSQL/Kubernetes path in staging.
+The following results are based on captured operator terminal output and GitHub Actions screenshots from the Windows/Minikube demonstration, rather than a new independent execution.
+
+| Test | Observed result |
+|---|---|
+| Docker Compose | All 13 containers running before switching to Minikube. |
+| Kubernetes deployment | 17/17 pods running; seven 1 GiB PVCs bound. |
+| Prometheus and Grafana | 11/11 scrape targets UP; dashboard showed request, latency and error activity. |
+| Smoke test | Registration, three-chunk upload, byte-identical download and deletion passed. |
+| Distributed storage | 8 MiB file split into eight 1 MiB chunks, replication factor two, distributed across three nodes. |
+| Node failure and repair | Storage scaled from three to two; registry marked storage-2 DOWN; five repair tasks completed on first attempt; all eight chunks restored to two replicas. |
+| Recovery integrity | Original, downloaded and recovered files had identical SHA-256 hashes. |
+| Chaos latency | 750 ms injected on storage-0; five downloads averaged approximately 5.01 seconds; no baseline timing recorded. |
+| Chaos errors | Error rate 1.0 on storage-0; five downloads succeeded with matching SHA-256 hashes. |
+| Self-healing | Deleted storage-2 was recreated with a different UID; its PVC remained bound. |
+| Readiness | One metadata pod became unready and its endpoint was marked ready=false; service readiness returned HTTP 200 through the healthy replica; both pods subsequently became ready. |
+| Horizontal scaling | Metadata scaled from two to three ready replicas and back to two. |
+| Local rollback | Invalid image produced ImagePullBackOff; rollback script restored cloudstore:local; all 17 pods running and post-rollback smoke test passed. |
+| CI/CD and GHCR | GitHub Actions runs #4 and #5 succeeded; #5 completed in 3m 39s (commit c2f4865). |
+| Automatic rollback | Manual failure simulation produced ImagePullBackOff and intentional exit 1; rollback step succeeded in 38 seconds. Overall run failed as designed. Expanded rollback logs were not supplied for independent confirmation of the final smoke-test output. |
+
+SHA-256 for the 8 MiB demonstration file:
+
+`8DB950B7C940192B5DC494D303FB1B59AD92A742412012B0B6A138BA369A5577`
+
+Repository: https://github.com/Yovsef7/Distributed-Storage-System (private; reviewer access required).
+
+Stable release used for rollback configuration: `release-cc33b47fdf00`.
+
+## Evidence and remaining checks
+
+Retain the terminal outputs and GitHub Actions screenshots separately with the submission. Capture the expanded automatic rollback logs, including the post-rollback smoke test, and verify the Grafana repair metric if required. Review demo credentials before sharing or external deployment. The single-node Minikube demonstration does not establish physical host failure tolerance or production database high availability.
 
 ## Known limitations and decisions
 
