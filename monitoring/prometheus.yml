@@ -1,0 +1,6 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: cloudstore
+    static_configs:
+      - targets: ['auth:8000','metadata:8000','registry:8000','replication:8000','storage-0:8000','storage-1:8000','storage-2:8000']

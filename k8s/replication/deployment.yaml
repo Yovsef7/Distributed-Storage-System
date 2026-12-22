@@ -1,0 +1,99 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "replication"
+  },
+  "spec": {
+    "replicas": 2,
+    "selector": {
+      "matchLabels": {
+        "app": "replication"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "replication"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "replication",
+            "image": "cloudstore:local",
+            "imagePullPolicy": "IfNotPresent",
+            "ports": [
+              {
+                "containerPort": 8000
+              }
+            ],
+            "env": [
+              {
+                "name": "SERVICE",
+                "value": "replication"
+              },
+              {
+                "name": "DATA_DIR",
+                "value": "/data"
+              },
+              {
+                "name": "DATABASE_URL",
+                "value": "postgresql+psycopg://cloud:cloudpass@replication-db:5432/cloud"
+              }
+            ],
+            "envFrom": [
+              {
+                "configMapRef": {
+                  "name": "replication"
+                }
+              },
+              {
+                "secretRef": {
+                  "name": "replication"
+                }
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "data",
+                "mountPath": "/data"
+              }
+            ],
+            "livenessProbe": {
+              "httpGet": {
+                "path": "/health",
+                "port": 8000
+              },
+              "periodSeconds": 5
+            },
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/ready",
+                "port": 8000
+              },
+              "periodSeconds": 2
+            },
+            "startupProbe": {
+              "httpGet": {
+                "path": "/health",
+                "port": 8000
+              },
+              "failureThreshold": 60,
+              "periodSeconds": 2
+            }
+          }
+        ],
+        "securityContext": {
+          "fsGroup": 10001
+        },
+        "volumes": [
+          {
+            "name": "data",
+            "emptyDir": {}
+          }
+        ]
+      }
+    }
+  }
+}

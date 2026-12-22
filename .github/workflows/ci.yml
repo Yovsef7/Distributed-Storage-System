@@ -1,0 +1,75 @@
+name: CloudStore CI-CD
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Lint
+        run: ruff check --select E9,F63,F7,F82 app tests scripts
+      - name: Unit tests
+        run: python -m pytest -q tests/test_unit.py
+      - name: Integration tests
+        run: python -m pytest -q tests/test_system.py
+  release:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install httpx
+      - name: Docker build
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
+          docker build -t cloudstore:local .
+      - name: Push to GHCR
+        run: |
+          echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag cloudstore:local "$IMAGE"
+          docker push "$IMAGE"
+      - uses: medyagh/setup-minikube@master
+        with:
+          cpus: 4
+          memory: 5500m
+      - name: Deploy staging
+        run: |
+          minikube image load cloudstore:local
+          minikube image load "$IMAGE"
+          IMAGE="$IMAGE" NAMESPACE=staging bash scripts/deploy.sh
+      - name: Smoke test
+        run: |
+          kubectl -n staging port-forward svc/auth 8001:8000 > /tmp/auth.log 2>&1 &
+          kubectl -n staging port-forward svc/metadata 8002:8000 > /tmp/meta.log 2>&1 &
+          python scripts/smoke.py
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          if [[ -n "${{ vars.PREVIOUS_IMAGE }}" ]]; then
+            docker pull "${{ vars.PREVIOUS_IMAGE }}"
+            minikube image load "${{ vars.PREVIOUS_IMAGE }}"
+            NAMESPACE=staging bash scripts/rollback.sh "${{ vars.PREVIOUS_IMAGE }}"
+          else
+            echo "No previous release configured; removing failed ephemeral staging namespace."
+            kubectl delete namespace staging --ignore-not-found=true
+          fi
+      - name: Tag release
+        run: |
+          tag="release-${GITHUB_SHA:0:12}"
+          git tag "$tag"
+          git push origin "$tag"

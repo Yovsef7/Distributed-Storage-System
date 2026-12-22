@@ -1,0 +1,195 @@
+{
+  "services": {
+    "auth-db": {
+      "image": "postgres:16-alpine",
+      "environment": {
+        "POSTGRES_USER": "cloud",
+        "POSTGRES_PASSWORD": "cloudpass",
+        "POSTGRES_DB": "cloud"
+      },
+      "volumes": [
+        "auth-db:/var/lib/postgresql/data"
+      ]
+    },
+    "auth": {
+      "build": ".",
+      "image": "cloudstore:local",
+      "environment": {
+        "SERVICE": "auth",
+        "DATA_DIR": "/data",
+        "JWT_SECRET": "demo-jwt-secret-at-least-32-characters",
+        "INTERNAL_KEY": "demo-internal-key-change-me",
+        "DATABASE_URL": "postgresql+psycopg://cloud:cloudpass@auth-db:5432/cloud"
+      },
+      "volumes": [
+        "auth-data:/data"
+      ],
+      "ports": [
+        "8001:8000"
+      ]
+    },
+    "metadata-db": {
+      "image": "postgres:16-alpine",
+      "environment": {
+        "POSTGRES_USER": "cloud",
+        "POSTGRES_PASSWORD": "cloudpass",
+        "POSTGRES_DB": "cloud"
+      },
+      "volumes": [
+        "metadata-db:/var/lib/postgresql/data"
+      ]
+    },
+    "metadata": {
+      "build": ".",
+      "image": "cloudstore:local",
+      "environment": {
+        "SERVICE": "metadata",
+        "DATA_DIR": "/data",
+        "JWT_SECRET": "demo-jwt-secret-at-least-32-characters",
+        "INTERNAL_KEY": "demo-internal-key-change-me",
+        "DATABASE_URL": "postgresql+psycopg://cloud:cloudpass@metadata-db:5432/cloud"
+      },
+      "volumes": [
+        "metadata-data:/data"
+      ],
+      "ports": [
+        "8002:8000"
+      ]
+    },
+    "registry-db": {
+      "image": "postgres:16-alpine",
+      "environment": {
+        "POSTGRES_USER": "cloud",
+        "POSTGRES_PASSWORD": "cloudpass",
+        "POSTGRES_DB": "cloud"
+      },
+      "volumes": [
+        "registry-db:/var/lib/postgresql/data"
+      ]
+    },
+    "registry": {
+      "build": ".",
+      "image": "cloudstore:local",
+      "environment": {
+        "SERVICE": "registry",
+        "DATA_DIR": "/data",
+        "JWT_SECRET": "demo-jwt-secret-at-least-32-characters",
+        "INTERNAL_KEY": "demo-internal-key-change-me",
+        "DATABASE_URL": "postgresql+psycopg://cloud:cloudpass@registry-db:5432/cloud"
+      },
+      "volumes": [
+        "registry-data:/data"
+      ]
+    },
+    "replication-db": {
+      "image": "postgres:16-alpine",
+      "environment": {
+        "POSTGRES_USER": "cloud",
+        "POSTGRES_PASSWORD": "cloudpass",
+        "POSTGRES_DB": "cloud"
+      },
+      "volumes": [
+        "replication-db:/var/lib/postgresql/data"
+      ]
+    },
+    "replication": {
+      "build": ".",
+      "image": "cloudstore:local",
+      "environment": {
+        "SERVICE": "replication",
+        "DATA_DIR": "/data",
+        "JWT_SECRET": "demo-jwt-secret-at-least-32-characters",
+        "INTERNAL_KEY": "demo-internal-key-change-me",
+        "DATABASE_URL": "postgresql+psycopg://cloud:cloudpass@replication-db:5432/cloud"
+      },
+      "volumes": [
+        "replication-data:/data"
+      ]
+    },
+    "storage-0": {
+      "build": ".",
+      "image": "cloudstore:local",
+      "environment": {
+        "SERVICE": "storage",
+        "DATA_DIR": "/data",
+        "JWT_SECRET": "demo-jwt-secret-at-least-32-characters",
+        "INTERNAL_KEY": "demo-internal-key-change-me",
+        "NODE_ID": "storage-0",
+        "NODE_URL": "http://storage-0:8000"
+      },
+      "volumes": [
+        "storage-0-data:/data"
+      ],
+      "ports": [
+        "8010:8000"
+      ]
+    },
+    "storage-1": {
+      "build": ".",
+      "image": "cloudstore:local",
+      "environment": {
+        "SERVICE": "storage",
+        "DATA_DIR": "/data",
+        "JWT_SECRET": "demo-jwt-secret-at-least-32-characters",
+        "INTERNAL_KEY": "demo-internal-key-change-me",
+        "NODE_ID": "storage-1",
+        "NODE_URL": "http://storage-1:8000"
+      },
+      "volumes": [
+        "storage-1-data:/data"
+      ],
+      "ports": [
+        "8011:8000"
+      ]
+    },
+    "storage-2": {
+      "build": ".",
+      "image": "cloudstore:local",
+      "environment": {
+        "SERVICE": "storage",
+        "DATA_DIR": "/data",
+        "JWT_SECRET": "demo-jwt-secret-at-least-32-characters",
+        "INTERNAL_KEY": "demo-internal-key-change-me",
+        "NODE_ID": "storage-2",
+        "NODE_URL": "http://storage-2:8000"
+      },
+      "volumes": [
+        "storage-2-data:/data"
+      ],
+      "ports": [
+        "8012:8000"
+      ]
+    },
+    "prometheus": {
+      "image": "prom/prometheus:v3.5.0",
+      "ports": [
+        "9090:9090"
+      ],
+      "volumes": [
+        "./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
+      ]
+    },
+    "grafana": {
+      "image": "grafana/grafana:12.1.0",
+      "ports": [
+        "3000:3000"
+      ],
+      "volumes": [
+        "./monitoring/grafana:/etc/grafana/provisioning:ro"
+      ]
+    }
+  },
+  "volumes": {
+    "auth-db": {},
+    "auth-data": {},
+    "metadata-db": {},
+    "metadata-data": {},
+    "registry-db": {},
+    "registry-data": {},
+    "replication-db": {},
+    "replication-data": {},
+    "storage-0-data": {},
+    "storage-1-data": {},
+    "storage-2-data": {}
+  }
+}
