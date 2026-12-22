@@ -1,74 +1,110 @@
+
 name: CloudStore CI-CD
+
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - run: pip install -r requirements.txt
+
       - name: Lint
         run: ruff check --select E9,F63,F7,F82 app tests scripts
+
       - name: Unit tests
         run: python -m pytest -q tests/test_unit.py
+
       - name: Integration tests
         run: python -m pytest -q tests/test_system.py
+
   release:
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name != 'pull_request' }}
     needs: test
     runs-on: ubuntu-latest
+
     permissions:
       contents: write
       packages: write
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - run: pip install httpx
-      - name: Docker build
+
+      - name: Prepare image name
         run: |
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
-          docker build --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" -t cloudstore:local .
+
+      - name: Docker build
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t cloudstore:local .
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Push to GHCR
         run: |
-          echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag cloudstore:local "$IMAGE"
           docker push "$IMAGE"
-      - uses: medyagh/setup-minikube@master
- 	id: minikube
+
+      - name: Setup Minikube
+        id: setup_cluster
+        uses: medyagh/setup-minikube@master
         with:
           cpus: 4
           memory: 5500m
+
       - name: Deploy staging
         run: |
           minikube image load cloudstore:local
           minikube image load "$IMAGE"
           IMAGE="$IMAGE" NAMESPACE=staging bash scripts/deploy.sh
+
       - name: Smoke test
         run: |
           kubectl -n staging port-forward svc/auth 8001:8000 > /tmp/auth.log 2>&1 &
           kubectl -n staging port-forward svc/metadata 8002:8000 > /tmp/meta.log 2>&1 &
+          sleep 5
           python scripts/smoke.py
+
       - name: Rollback on failure
-        if: failure() && steps.minikube.outcome == 'success'
+        if: ${{ failure() && steps.setup_cluster.outcome == 'success' }}
+        env:
+          PREVIOUS_IMAGE: ${{ vars.PREVIOUS_IMAGE }}
         run: |
-          if [[ -n "${{ vars.PREVIOUS_IMAGE }}" ]]; then
-            docker pull "${{ vars.PREVIOUS_IMAGE }}"
-            minikube image load "${{ vars.PREVIOUS_IMAGE }}"
-            NAMESPACE=staging bash scripts/rollback.sh "${{ vars.PREVIOUS_IMAGE }}"
+          if [[ -n "$PREVIOUS_IMAGE" ]]; then
+            docker pull "$PREVIOUS_IMAGE"
+            minikube image load "$PREVIOUS_IMAGE"
+            NAMESPACE=staging bash scripts/rollback.sh "$PREVIOUS_IMAGE"
           else
-            echo "No previous release configured; removing failed ephemeral staging namespace."
+            echo "No previous release configured."
             kubectl delete namespace staging --ignore-not-found=true
           fi
+
       - name: Tag release
         run: |
           tag="release-${GITHUB_SHA:0:12}"
