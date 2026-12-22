@@ -13,6 +13,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -75,7 +76,7 @@ jobs:
         id: setup_cluster
         uses: medyagh/setup-minikube@master
         with:
-          cpus: 4
+          cpus: 2
           memory: 5500m
 
       - name: Deploy staging
