@@ -37,13 +37,14 @@ jobs:
       - name: Docker build
         run: |
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
-          docker build -t cloudstore:local .
+          docker build --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" -t cloudstore:local .
       - name: Push to GHCR
         run: |
           echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag cloudstore:local "$IMAGE"
           docker push "$IMAGE"
       - uses: medyagh/setup-minikube@master
+ 	id: minikube
         with:
           cpus: 4
           memory: 5500m
@@ -58,7 +59,7 @@ jobs:
           kubectl -n staging port-forward svc/metadata 8002:8000 > /tmp/meta.log 2>&1 &
           python scripts/smoke.py
       - name: Rollback on failure
-        if: failure()
+        if: failure() && steps.minikube.outcome == 'success'
         run: |
           if [[ -n "${{ vars.PREVIOUS_IMAGE }}" ]]; then
             docker pull "${{ vars.PREVIOUS_IMAGE }}"
